@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: knowledge_base
+    // Fields: topic (string), content (string), source (string), lastUpdated (timestamp)
+    //
+    // Collection: conversations
+    // Fields: userId (string), messages (list of maps), createdAt (timestamp)
+    //
+    // Collection: improvements
+    // Fields: type (string), targetEntryId (string), suggestedTopic (string), suggestedContent (string), reasoning (string), status (string), createdAt (timestamp)
+    //
+    // Collection: memories
+    // Fields: userId (string), summary (string), topics (list of strings), timestamp (timestamp), importance (number)
+    //
+    // Collection: settings
+    // Fields: userId (string), personality (map), updatedAt (timestamp)
+    //
+    // Collection: marketplace
+    // Fields: authorId (string), authorName (string), name (string), description (string), personality (map), logicFlow (map), downloads (number), avgRating (number), ratingCount (number), createdAt (timestamp), tags (list)
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        (request.auth.token.email == "kjaivishnu2006@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Knowledge Base Rules
+    match /knowledge_base/{entryId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Conversation Rules
+    match /conversations/{conversationId} {
+      allow read, write: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid || 
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    // Improvement Rules
+    match /improvements/{improvementId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Logic Flow Rules
+    match /logic_flows/{flowId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // User Profile Rules (Contains PII)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isOwner(userId) || isAdmin();
+    }
+
+    // Public User Profile Rules (No PII)
+    match /users_public/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUserPublic(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserPublic(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Memory Rules
+    match /memories/{memoryId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && isValidMemory(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid && isValidMemory(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Settings Rules
+    match /settings/{settingId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && isValidSettings(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid && isValidSettings(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Marketplace Rules
+    match /marketplace/{modelId} {
+      allow read: if true; // Publicly readable
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && isValidSharedModel(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (resource.data.authorId == request.auth.uid && isValidSharedModel(request.resource.data)) ||
+        // Allow anyone to increment downloads
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['downloads']) && 
+         request.resource.data.downloads == resource.data.downloads + 1) ||
+        // Allow anyone to update ratings (simplified for demo, ideally would use getAfter)
+        (request.resource.data.diff(resource.data).affectedKeys().hasAny(['avgRating', 'ratingCount']))
+      );
+      allow delete: if isAuthenticated() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /ratings/{ratingId} {
+        allow read: if true;
+        allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && isValidRating(request.resource.data);
+        allow update, delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Domain Validators
+    function isValidMemory(data) {
+      return hasRequiredFields(['userId', 'summary', 'timestamp']) &&
+             data.userId is string &&
+             data.summary is string && data.summary.size() < 5000 &&
+             data.topics is list &&
+             data.importance is number;
+    }
+
+    function isValidSettings(data) {
+      return hasRequiredFields(['userId', 'personality', 'updatedAt']) &&
+             data.userId is string &&
+             data.personality is map &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSharedModel(data) {
+      return hasRequiredFields(['authorId', 'name', 'personality', 'createdAt']) &&
+             data.authorId is string &&
+             data.name is string && data.name.size() < 100 &&
+             data.personality is map &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      return hasRequiredFields(['userId', 'score', 'createdAt']) &&
+             data.userId is string &&
+             data.score is number && data.score >= 1 && data.score <= 5 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return hasRequiredFields(['uid', 'displayName', 'points', 'level']) &&
+             data.uid is string &&
+             data.displayName is string && data.displayName.size() < 100 &&
+             data.points is number &&
+             data.level is number;
+    }
+  }
+}

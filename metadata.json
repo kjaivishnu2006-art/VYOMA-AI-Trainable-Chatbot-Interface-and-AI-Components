@@ -1,0 +1,7 @@
+{
+  "name": "Remix: VYOMA AI",
+  "description": "A self-improving AI researcher chatbot that refines its knowledge base based on user conversations and feedback.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

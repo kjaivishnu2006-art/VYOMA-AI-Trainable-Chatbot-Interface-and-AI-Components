@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "KnowledgeBaseEntry": {
+      "title": "Knowledge Base Entry",
+      "description": "A fact or piece of information the AI knows.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "topic": { "type": "string" },
+        "content": { "type": "string" },
+        "source": { "type": "string", "description": "Where this info came from (e.g., 'initial', 'user_feedback')" },
+        "lastUpdated": { "type": "string", "format": "date-time" }
+      },
+      "required": ["topic", "content"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A chat session between a user and the AI.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": { "type": "string", "enum": ["user", "model"] },
+              "text": { "type": "string" },
+              "timestamp": { "type": "string", "format": "date-time" },
+              "flagged": { "type": "boolean", "description": "Whether this response was flagged as weak" }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "messages"]
+    },
+    "Improvement": {
+      "title": "Improvement",
+      "description": "A suggested update to the knowledge base.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["new", "update", "delete"] },
+        "targetEntryId": { "type": "string", "description": "ID of the entry to update/delete" },
+        "suggestedTopic": { "type": "string" },
+        "suggestedContent": { "type": "string" },
+        "reasoning": { "type": "string", "description": "Why this improvement is suggested" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "suggestedTopic", "suggestedContent", "status"]
+    },
+    "LogicFlow": {
+      "title": "Logic Flow",
+      "description": "A visual logic flow for the chatbot.",
+      "type": "object",
+      "properties": {
+        "nodes": { "type": "array" },
+        "edges": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "A summarized long-term memory of a user's interaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "summary": { "type": "string" },
+        "topics": { "type": "array", "items": { "type": "string" } },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "importance": { "type": "number", "description": "1-10 scale of how important this memory is" }
+      },
+      "required": ["userId", "summary", "timestamp"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "User-specific application settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "personality": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "personality", "updatedAt"]
+    },
+    "SharedModel": {
+      "title": "Shared Model",
+      "description": "A chatbot configuration shared in the marketplace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "personality": { "type": "object" },
+        "logicFlow": { "type": "object" },
+        "downloads": { "type": "number" },
+        "avgRating": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["authorId", "name", "personality", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "A user rating for a shared model.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "score": { "type": "number", "description": "1-5" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "score", "createdAt"]
+    },
+    "UserPublic": {
+      "title": "User Public Profile",
+      "description": "Non-sensitive user data for leaderboard and public display.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "points": { "type": "number" },
+        "level": { "type": "number" },
+        "contributions": { "type": "number" },
+        "lastActive": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "points", "level"]
+    }
+  },
+  "firestore": {
+    "/knowledge_base/{entryId}": {
+      "schema": "KnowledgeBaseEntry",
+      "description": "The AI's core knowledge base."
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "History of user interactions."
+    },
+    "/improvements/{improvementId}": {
+      "schema": "Improvement",
+      "description": "Pending knowledge base improvements."
+    },
+    "/logic_flows/{flowId}": {
+      "schema": "LogicFlow",
+      "description": "Visual logic flows for the chatbot."
+    },
+    "/memories/{memoryId}": {
+      "schema": "Memory",
+      "description": "Long-term summarized memories for the user."
+    },
+    "/settings/{settingId}": {
+      "schema": "Settings",
+      "description": "User-specific settings (e.g., personality)."
+    },
+    "/marketplace/{modelId}": {
+      "schema": "SharedModel",
+      "description": "Publicly shared chatbot models."
+    },
+    "/marketplace/{modelId}/ratings/{ratingId}": {
+      "schema": "Rating",
+      "description": "User ratings for a specific model."
+    },
+    "/users_public/{userId}": {
+      "schema": "UserPublic",
+      "description": "Publicly accessible user statistics."
+    }
+  }
+}
